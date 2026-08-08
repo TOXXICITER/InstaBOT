@@ -86,31 +86,46 @@ class InstagramBot {
   // ── Login ─────────────────────────────────────────────────────────────
 
   async loadAndLogin() {
-    const hasCookieFile   = fs.existsSync(config.ACCOUNT_FILE);
-    const hasCredentials  = !!(config.ACCOUNT_EMAIL && config.ACCOUNT_PASSWORD);
-    const cookieContent   = hasCookieFile ? fs.readFileSync(config.ACCOUNT_FILE, 'utf-8') : '';
-    const hasValidCookies = hasCookieFile && this._hasValidCookies(cookieContent);
+    try {
+      const hasCookieFile   = fs.existsSync(config.ACCOUNT_FILE);
+      const hasCredentials  = !!(config.ACCOUNT_EMAIL && config.ACCOUNT_PASSWORD);
+      const cookieContent   = hasCookieFile ? fs.readFileSync(config.ACCOUNT_FILE, 'utf-8') : '';
+      const hasValidCookies = hasCookieFile && this._hasValidCookies(cookieContent);
 
-    if (hasValidCookies) {
-      logger.info('Loading cookies from account.txt…');
-      this.ig = await login(cookieContent);
-    } else if (hasCredentials) {
-      logger.info('No valid cookies found — logging in with email/password…');
-      this.ig = await login({
-        email:    config.ACCOUNT_EMAIL,
-        password: config.ACCOUNT_PASSWORD
-      });
-    } else {
-      throw new Error(
-        'No valid cookies in account.txt and no email/password configured. ' +
-        'Please add Instagram cookies or fill in instagramAccount.email/password in config/default.json.'
-      );
-    }
+      if (hasValidCookies) {
+        logger.info('Loading cookies from account.txt…');
+        try {
+          this.ig = await login(cookieContent);
+        } catch (err) {
+          logger.error('Login with cookies failed', { error: err && err.message ? err.message : String(err) });
+          throw new Error('Login failed using cookies. The session may be invalid/expired. Export fresh cookies or use email/password.');
+        }
+      } else if (hasCredentials) {
+        logger.info('No valid cookies found — logging in with email/password…');
+        try {
+          this.ig = await login({
+            email:    config.ACCOUNT_EMAIL,
+            password: config.ACCOUNT_PASSWORD
+          });
+        } catch (err) {
+          logger.error('Login with email/password failed', { error: err && err.message ? err.message : String(err) });
+          throw new Error('Login failed with provided credentials. Check ACCOUNT_EMAIL/ACCOUNT_PASSWORD or use cookies.');
+        }
+      } else {
+        throw new Error(
+          'No valid cookies in account.txt and no email/password configured. ' +
+          'Please add Instagram cookies (Netscape-format) or set instagramAccount.email/password in config/default.json or env vars.'
+        );
+      }
 
-    this._afterLogin();
+      this._afterLogin();
 
-    if (hasCredentials && config.AUTO_REFRESH_FBSTATE && config.INTERVAL_GET_NEW_COOKIE) {
-      this._scheduleCookieRefresh();
+      if (hasCredentials && config.AUTO_REFRESH_FBSTATE && config.INTERVAL_GET_NEW_COOKIE) {
+        this._scheduleCookieRefresh();
+      }
+    } catch (err) {
+      logger.error('loadAndLogin error', { error: err && err.message ? err.message : String(err), stack: err && err.stack ? err.stack : null });
+      throw err;
     }
   }
 
